@@ -21,3 +21,11 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  assets:
+    - assets/sounds/shoot.wav
+    - assets/sounds/explosion.wav
+    - assets/sounds/invaderKill.mp3
+    - assets/sounds/ufo.mp3
+    - assets/sounds/invaderMove.mp3
+    - assets/sounds/powerup.mp3

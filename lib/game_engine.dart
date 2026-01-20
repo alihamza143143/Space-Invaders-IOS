@@ -1,6 +1,8 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 
+import 'package:audioplayers/audioplayers.dart';
+
 // Game Constants
 const double CANVAS_WIDTH = 400;
 const double CANVAS_HEIGHT = 600;
@@ -314,6 +316,8 @@ class GameEngine {
   int ufoTimer = 0;
   int frameCount = 0;
 
+  final AudioPlayer _audioPlayer = AudioPlayer();
+
   GameEngine() {
     initGame();
   }
@@ -368,6 +372,7 @@ class GameEngine {
       bullets.add(Bullet(player.x + player.width / 2 - 2, player.y - 10, -8));
       player.canShoot = false;
       player.shootCooldown = 15;
+      _playSound('shoot');
     }
 
     // Update bullets
@@ -392,6 +397,7 @@ class GameEngine {
     if (enemyMoveTimer >= enemyMoveInterval) {
       enemyMoveTimer = 0;
       moveEnemies();
+      _playSound('invaderMove');
     }
 
     // Enemy shooting
@@ -413,6 +419,9 @@ class GameEngine {
       ufo!.update();
       if (ufo!.x < -ufo!.width - 10 || ufo!.x > CANVAS_WIDTH + 10) {
         ufo = null;
+      }
+      if (frameCount % 30 == 0) {
+        _playSound('ufo');
       }
     }
 
@@ -506,6 +515,7 @@ class GameEngine {
               [Colors.purple, Colors.cyan, Colors.yellow][enemy.type]);
           enemies.removeAt(j);
           bullets.removeAt(i);
+          _playSound('invaderKill');
           break;
         }
       }
@@ -525,6 +535,7 @@ class GameEngine {
               Colors.red);
           ufo = null;
           bullets.removeAt(i);
+          _playSound('powerup');
           break;
         }
       }
@@ -555,8 +566,10 @@ class GameEngine {
 
         if (lives <= 0) {
           gameOver();
+          _playSound('explosion');
         } else {
           player.x = CANVAS_WIDTH / 2 - player.width / 2;
+          _playSound('explosion');
         }
         break;
       }
@@ -571,6 +584,32 @@ class GameEngine {
         }
       }
     }
+  }
+  void _playSound(String type) async {
+    String? asset;
+    switch (type) {
+      case 'shoot':
+        asset = 'assets/sounds/shoot.wav';
+        break;
+      case 'explosion':
+        asset = 'assets/sounds/explosion.wav';
+        break;
+      case 'invaderKill':
+        asset = 'assets/sounds/invaderKill.mp3';
+        break;
+      case 'ufo':
+        asset = 'assets/sounds/ufo.mp3';
+        break;
+      case 'invaderMove':
+        asset = 'assets/sounds/invaderMove.mp3';
+        break;
+      case 'powerup':
+        asset = 'assets/sounds/powerup.mp3';
+        break;
+      default:
+        return;
+    }
+    await _audioPlayer.play(AssetSource(asset));
   }
 
   void createExplosion(double x, double y, Color color) {
