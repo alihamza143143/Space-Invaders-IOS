@@ -54,6 +54,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     setState(() {
       if (gameEngine.gameState == GameState.playing) {
         gameEngine.gameState = GameState.paused;
+        SoundManager.stopUfo(); // Stop UFO sound when paused
       } else if (gameEngine.gameState == GameState.paused) {
         gameEngine.gameState = GameState.playing;
       }

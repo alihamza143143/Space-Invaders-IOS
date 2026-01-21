@@ -3,30 +3,45 @@ import 'package:flutter/material.dart';
 import 'package:audioplayers/audioplayers.dart';
 // Sound Manager
 class SoundManager {
-  static final AudioPlayer _player = AudioPlayer();
-  static final AudioPlayer _ufoPlayer = AudioPlayer();
+  static AudioPlayer? _player;
+  static AudioPlayer? _ufoPlayer;
   static bool _initialized = false;
 
   static Future<void> _init() async {
     if (!_initialized) {
       _initialized = true;
-      await _player.setPlayerMode(PlayerMode.lowLatency);
-      await _ufoPlayer.setPlayerMode(PlayerMode.lowLatency);
+      _player = AudioPlayer();
+      _ufoPlayer = AudioPlayer();
+      await _player!.setPlayerMode(PlayerMode.lowLatency);
+      await _ufoPlayer!.setPlayerMode(PlayerMode.lowLatency);
+    }
+  }
+
+  static Future<void> _ensurePlayer() async {
+    if (_player == null || _ufoPlayer == null) {
+      _initialized = false;
+      await _init();
     }
   }
 
   static Future<void> play(String name) async {
     try {
-      await _init();
+      await _ensurePlayer();
       double volume = 1.0;
       if (name == 'ufo') {
-        await _ufoPlayer.setReleaseMode(ReleaseMode.loop);
-        await _ufoPlayer.setVolume(volume);
-        await _ufoPlayer.play(AssetSource('sounds/ufo.mp3'));
+        await _ufoPlayer!.setReleaseMode(ReleaseMode.loop);
+        await _ufoPlayer!.setVolume(volume);
+        await _ufoPlayer!.play(AssetSource('sounds/ufo.mp3'));
       } else {
-        await _player.stop();
-        await _player.setVolume(volume);
-        await _player.play(AssetSource('sounds/$name.mp3'));
+        // Create a new player for each sound effect to avoid conflicts
+        final effectPlayer = AudioPlayer();
+        await effectPlayer.setPlayerMode(PlayerMode.lowLatency);
+        await effectPlayer.setVolume(volume);
+        await effectPlayer.play(AssetSource('sounds/$name.mp3'));
+        // Release the player after sound finishes
+        effectPlayer.onPlayerComplete.listen((_) {
+          effectPlayer.dispose();
+        });
       }
     } catch (e) {
       print('[SOUND] Error playing $name: $e');
@@ -35,9 +50,31 @@ class SoundManager {
 
   static Future<void> stopUfo() async {
     try {
-      await _ufoPlayer.stop();
+      if (_ufoPlayer != null) {
+        await _ufoPlayer!.stop();
+      }
     } catch (e) {
       print('[SOUND] Error stopping ufo: $e');
+    }
+  }
+
+  static Future<void> reset() async {
+    try {
+      if (_player != null) {
+        await _player!.stop();
+        await _player!.dispose();
+        _player = null;
+      }
+      if (_ufoPlayer != null) {
+        await _ufoPlayer!.stop();
+        await _ufoPlayer!.dispose();
+        _ufoPlayer = null;
+      }
+      _initialized = false;
+      // Reinitialize for fresh state
+      await _init();
+    } catch (e) {
+      print('[SOUND] Error resetting sound manager: $e');
     }
   }
 }
@@ -669,6 +706,8 @@ class GameEngine {
     wave = 1;
     isGameOver = false;
     gameState = GameState.playing;
+    // Reset sound manager to ensure sounds work after restart
+    SoundManager.reset();
     initGame();
     print('[DEBUG] Game reset');
   }
