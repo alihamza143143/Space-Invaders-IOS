@@ -60,161 +60,209 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     });
   }
 
+  void _updatePlayerPosition(double touchX, double scaledWidth, double canvasWidth) {
+    // Convert touch position to canvas coordinates
+    final canvasX = (touchX / scaledWidth) * canvasWidth;
+    // Center the player on the touch position
+    final playerX = canvasX - (PLAYER_WIDTH / 2);
+    gameEngine.setPlayerX(playerX);
+  }
+
   @override
   Widget build(BuildContext context) {
+    const double canvasWidth = 640;
+    const double canvasHeight = 480;
+    
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: const Color(0xFF000011),
       body: SafeArea(
-        child: Column(
-          children: [
-            // UI Panel
-            Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: Column(
-                children: [
-                  Text(
-                    'SPACE INVADERS',
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                          color: Colors.green,
-                          fontWeight: FontWeight.bold,
-                        ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // Calculate available height for canvas (minus header and footer)
+            const headerHeight = 70.0;
+            const footerHeight = 50.0;
+            final availableWidth = constraints.maxWidth - 16; // 8px padding each side
+            final availableHeight = constraints.maxHeight - headerHeight - footerHeight;
+            
+            // Calculate scale to fit canvas while maintaining aspect ratio
+            final scaleX = availableWidth / canvasWidth;
+            final scaleY = availableHeight / canvasHeight;
+            final scale = scaleX < scaleY ? scaleX : scaleY;
+            
+            final scaledWidth = canvasWidth * scale;
+            final scaledHeight = canvasHeight * scale;
+            
+            return Column(
+              children: [
+                // Header - Title and Stats
+                SizedBox(
+                  height: headerHeight,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      _buildStatBox('SCORE', gameEngine.score.toString(),
-                          Colors.yellow),
-                      _buildStatBox('WAVE', gameEngine.wave.toString(), Colors.cyan),
-                      _buildStatBox(
-                          'LIVES', gameEngine.lives.toString(), Colors.red),
-                      _buildStatBox('HI-SCORE',
-                          gameEngine.hiScore.toString(), Colors.green),
+                      // Title with glow effect
+                      Text(
+                        'SPACE INVADERS',
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.green,
+                          shadows: [
+                            Shadow(color: Colors.green, blurRadius: 10),
+                            Shadow(color: Colors.green, blurRadius: 20),
+                            Shadow(color: Colors.green, blurRadius: 30),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      // Stats row
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          _buildStatText('SCORE:', gameEngine.score.toString(), Colors.yellow),
+                          const SizedBox(width: 24),
+                          _buildStatText('WAVE:', gameEngine.wave.toString(), Colors.cyan),
+                          const SizedBox(width: 24),
+                          _buildStatText('LIVES:', gameEngine.lives.toString(), Colors.red),
+                          const SizedBox(width: 24),
+                          _buildStatText('HI-SCORE:', gameEngine.hiScore.toString(), Colors.green),
+                        ],
+                      ),
                     ],
                   ),
-                ],
-              ),
-            ),
-            // Game Canvas
-            Expanded(
-              child: Center(
-                child: Container(
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.green, width: 2),
-                  ),
-                  child: CustomPaint(
-                    painter: GamePainter(gameEngine),
-                    size: Size(CANVAS_WIDTH, CANVAS_HEIGHT),
-                  ),
                 ),
-              ),
-            ),
-            // Control Panel
-            Container(
-              color: Colors.grey[900],
-              padding: const EdgeInsets.all(16),
-              child: gameEngine.gameState == GameState.start
-                  ? ElevatedButton(
-                      onPressed: _startGame,
-                      child: const Text('TAP TO START'),
-                    )
-                  : gameEngine.gameState == GameState.gameOver
-                      ? ElevatedButton(
-                          onPressed: _restartGame,
-                          child: const Text('TAP TO RESTART'),
-                        )
-                      : Column(
-                          children: [
-                            const Text(
-                              'Move: Swipe Left/Right | Shoot: Tap Bottom | Pause: P',
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12,
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                              children: [
-                                GestureDetector(
-                                  onTapDown: (_) => setState(() => moveLeft = true),
-                                  onTapUp: (_) => setState(() => moveLeft = false),
-                                  onTapCancel: () => setState(() => moveLeft = false),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: Colors.blue,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                                    child: const Text(
-                                      '◄ LEFT',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                ElevatedButton(
-                                  onPressed: () => setState(() => shoot = true),
-                                  child: const Text('SHOOT'),
-                                ),
-                                GestureDetector(
-                                  onTapDown: (_) => setState(() => moveRight = true),
-                                  onTapUp: (_) => setState(() => moveRight = false),
-                                  onTapCancel: () => setState(() => moveRight = false),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: Colors.blue,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                                    child: const Text(
-                                      'RIGHT ►',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            ElevatedButton(
-                              onPressed: _togglePause,
-                              child: Text(
-                                gameEngine.gameState == GameState.paused
-                                    ? 'RESUME'
-                                    : 'PAUSE',
-                              ),
+                // Game Canvas
+                Expanded(
+                  child: Center(
+                    child: GestureDetector(
+                      onTapDown: (details) {
+                        if (gameEngine.gameState == GameState.start) {
+                          _startGame();
+                        } else if (gameEngine.gameState == GameState.gameOver) {
+                          _restartGame();
+                        } else if (gameEngine.gameState == GameState.playing) {
+                          // Tap anywhere to shoot
+                          setState(() => shoot = true);
+                        }
+                      },
+                      onPanStart: (details) {
+                        if (gameEngine.gameState == GameState.playing) {
+                          _updatePlayerPosition(details.localPosition.dx, scaledWidth, canvasWidth);
+                        }
+                      },
+                      onPanUpdate: (details) {
+                        if (gameEngine.gameState == GameState.playing) {
+                          _updatePlayerPosition(details.localPosition.dx, scaledWidth, canvasWidth);
+                        }
+                      },
+                      child: Container(
+                        width: scaledWidth,
+                        height: scaledHeight,
+                        decoration: BoxDecoration(
+                          border: Border.all(color: Colors.green, width: 4 * scale),
+                          borderRadius: BorderRadius.circular(8 * scale),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.green.withOpacity(0.3),
+                              blurRadius: 15,
+                              spreadRadius: 2,
                             ),
                           ],
                         ),
-            ),
-          ],
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(6 * scale),
+                          child: FittedBox(
+                            fit: BoxFit.contain,
+                            child: SizedBox(
+                              width: canvasWidth,
+                              height: canvasHeight,
+                              child: CustomPaint(
+                                painter: GamePainter(gameEngine, canvasWidth, canvasHeight),
+                                size: const Size(canvasWidth, canvasHeight),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                // Footer - Controls info
+                SizedBox(
+                  height: footerHeight,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            'SWIPE to move | TAP to shoot',
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                              color: Colors.grey[600],
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          if (gameEngine.gameState == GameState.playing || gameEngine.gameState == GameState.paused)
+                            GestureDetector(
+                              onTap: _togglePause,
+                              child: Text(
+                                gameEngine.gameState == GameState.paused ? '[RESUME]' : '[PAUSE]',
+                                style: TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 12,
+                                  color: Colors.grey[400],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        gameEngine.gameState == GameState.start 
+                            ? 'Tap to start'
+                            : gameEngine.gameState == GameState.gameOver 
+                                ? 'Tap to restart'
+                                : '',
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 12,
+                          color: Colors.grey[600],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
 
-  Widget _buildStatBox(String label, String value, Color color) {
-    return Column(
+  Widget _buildStatText(String label, String value, Color valueColor) {
+    return Row(
       children: [
         Text(
           label,
           style: const TextStyle(
+            fontFamily: 'monospace',
+            fontSize: 14,
             color: Colors.white,
-            fontSize: 10,
             fontWeight: FontWeight.bold,
           ),
         ),
+        const SizedBox(width: 4),
         Text(
           value,
           style: TextStyle(
-            color: color,
+            fontFamily: 'monospace',
             fontSize: 14,
+            color: valueColor,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -225,20 +273,22 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
 
 class GamePainter extends CustomPainter {
   final GameEngine gameEngine;
+  final double canvasWidth;
+  final double canvasHeight;
 
-  GamePainter(this.gameEngine);
+  GamePainter(this.gameEngine, this.canvasWidth, this.canvasHeight);
 
   @override
   void paint(Canvas canvas, Size size) {
     // Background
     final bgPaint = Paint()..color = const Color(0xFF000011);
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
+    canvas.drawRect(Rect.fromLTWH(0, 0, canvasWidth, canvasHeight), bgPaint);
 
     // Stars
     final starPaint = Paint()..color = Colors.white;
     for (int i = 0; i < 50; i++) {
-      final x = (i * 127 + gameEngine.frameCount * 0.1) % CANVAS_WIDTH;
-      final y = (i * 73) % CANVAS_HEIGHT;
+      final x = (i * 127 + gameEngine.frameCount * 0.1) % canvasWidth;
+      final y = (i * 73) % canvasHeight;
       canvas.drawRect(Rect.fromLTWH(x, y, 1, 1), starPaint);
     }
 
@@ -291,8 +341,8 @@ class GamePainter extends CustomPainter {
       ..color = Colors.green
       ..strokeWidth = 2;
     canvas.drawLine(
-      Offset(0, CANVAS_HEIGHT - 20),
-      Offset(CANVAS_WIDTH, CANVAS_HEIGHT - 20),
+      Offset(0, canvasHeight - 20),
+      Offset(canvasWidth, canvasHeight - 20),
       linePaint,
     );
 

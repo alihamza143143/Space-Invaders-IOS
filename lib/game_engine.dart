@@ -1,11 +1,50 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-
 import 'package:audioplayers/audioplayers.dart';
+// Sound Manager
+class SoundManager {
+  static final AudioPlayer _player = AudioPlayer();
+  static final AudioPlayer _ufoPlayer = AudioPlayer();
+  static bool _initialized = false;
+
+  static Future<void> _init() async {
+    if (!_initialized) {
+      _initialized = true;
+      await _player.setPlayerMode(PlayerMode.lowLatency);
+      await _ufoPlayer.setPlayerMode(PlayerMode.lowLatency);
+    }
+  }
+
+  static Future<void> play(String name) async {
+    try {
+      await _init();
+      double volume = 1.0;
+      if (name == 'ufo') {
+        await _ufoPlayer.setReleaseMode(ReleaseMode.loop);
+        await _ufoPlayer.setVolume(volume);
+        await _ufoPlayer.play(AssetSource('sounds/ufo.mp3'));
+      } else {
+        await _player.stop();
+        await _player.setVolume(volume);
+        await _player.play(AssetSource('sounds/$name.mp3'));
+      }
+    } catch (e) {
+      print('[SOUND] Error playing $name: $e');
+    }
+  }
+
+  static Future<void> stopUfo() async {
+    try {
+      await _ufoPlayer.stop();
+    } catch (e) {
+      print('[SOUND] Error stopping ufo: $e');
+    }
+  }
+}
 
 // Game Constants
-const double CANVAS_WIDTH = 400;
-const double CANVAS_HEIGHT = 600;
+const double CANVAS_WIDTH = 640;
+const double CANVAS_HEIGHT = 480;
 const double PLAYER_WIDTH = 40;
 const double PLAYER_HEIGHT = 24;
 const double BULLET_WIDTH = 4;
@@ -29,7 +68,7 @@ class Player {
 
   Player() {
     x = CANVAS_WIDTH / 2 - width / 2;
-    y = CANVAS_HEIGHT - 50;
+    y = CANVAS_HEIGHT - height - 10;
   }
 
   void update(bool moveLeft, bool moveRight) {
@@ -302,6 +341,7 @@ class GameEngine {
   int hiScore = 0;
   int lives = 3;
   int wave = 1;
+  bool isGameOver = false;
   late Player player;
   List<Bullet> bullets = [];
   List<Bullet> enemyBullets = [];
@@ -315,8 +355,6 @@ class GameEngine {
   int enemyShootTimer = 0;
   int ufoTimer = 0;
   int frameCount = 0;
-
-  final AudioPlayer _audioPlayer = AudioPlayer();
 
   GameEngine() {
     initGame();
@@ -354,14 +392,19 @@ class GameEngine {
 
   void initShields() {
     shields = [];
-    const List<double> shieldPositions = [50, 130, 210, 290];
+    // Center 4 shields across 640px canvas (matching web: 80, 200, 360, 480)
+    const List<double> shieldPositions = [80, 200, 360, 480];
     for (final x in shieldPositions) {
       shields.add(Shield(x, CANVAS_HEIGHT - 120));
     }
   }
 
+  void setPlayerX(double x) {
+    player.x = x.clamp(0, CANVAS_WIDTH - player.width);
+  }
+
   void update(bool moveLeft, bool moveRight, bool shoot) {
-    if (gameState != GameState.playing) return;
+    if (gameState != GameState.playing || isGameOver) return;
 
     frameCount++;
 
@@ -372,7 +415,8 @@ class GameEngine {
       bullets.add(Bullet(player.x + player.width / 2 - 2, player.y - 10, -8));
       player.canShoot = false;
       player.shootCooldown = 15;
-      _playSound('shoot');
+      print('[DEBUG] Player fired a bullet');
+      SoundManager.play('shoot');
     }
 
     // Update bullets
@@ -397,7 +441,8 @@ class GameEngine {
     if (enemyMoveTimer >= enemyMoveInterval) {
       enemyMoveTimer = 0;
       moveEnemies();
-      _playSound('invaderMove');
+      print('[DEBUG] Invaders moved');
+      SoundManager.play('invaderMove');
     }
 
     // Enemy shooting
@@ -412,16 +457,17 @@ class GameEngine {
     if (ufo == null && ufoTimer >= 600 && Random().nextDouble() < 0.01) {
       ufo = UFO();
       ufoTimer = 0;
+      print('[DEBUG] UFO appeared');
+      SoundManager.play('ufo');
     }
 
     // Update UFO
     if (ufo != null) {
       ufo!.update();
       if (ufo!.x < -ufo!.width - 10 || ufo!.x > CANVAS_WIDTH + 10) {
+        print('[DEBUG] UFO vanished');
         ufo = null;
-      }
-      if (frameCount % 30 == 0) {
-        _playSound('ufo');
+        SoundManager.stopUfo();
       }
     }
 
@@ -460,9 +506,15 @@ class GameEngine {
         e.x += enemyDirection * 8;
       }
       e.frame = 1 - e.frame;
+    }
 
-      if (e.y + e.height >= player.y) {
-        gameOver();
+    // Only check for game over if any enemy reaches player after moving down
+    if (moveDown) {
+      for (final e in enemies) {
+        if (e.y + e.height >= player.y) {
+          gameOver();
+          break;
+        }
       }
     }
 
@@ -470,6 +522,8 @@ class GameEngine {
       5,
       ((60 - wave * 5) * (enemies.length / (ENEMY_ROWS * ENEMY_COLS))).floor(),
     );
+    // Play invader move sound every move
+    SoundManager.play('invaderMove');
   }
 
   void enemyShoot() {
@@ -510,13 +564,14 @@ class GameEngine {
             bullet.x + bullet.width > enemy.x &&
             bullet.y < enemy.y + enemy.height &&
             bullet.y + bullet.height > enemy.y) {
-          score += enemy.points;
-          createExplosion(enemy.x + enemy.width / 2, enemy.y + enemy.height / 2,
+            score += enemy.points;
+            print('[DEBUG] Enemy killed, score: $score');
+            createExplosion(enemy.x + enemy.width / 2, enemy.y + enemy.height / 2,
               [Colors.purple, Colors.cyan, Colors.yellow][enemy.type]);
-          enemies.removeAt(j);
-          bullets.removeAt(i);
-          _playSound('invaderKill');
-          break;
+            SoundManager.play('invaderKill');
+            enemies.removeAt(j);
+            bullets.removeAt(i);
+            break;
         }
       }
     }
@@ -530,13 +585,15 @@ class GameEngine {
             bullet.x + bullet.width > ufo!.x &&
             bullet.y < ufo!.y + ufo!.height &&
             bullet.y + bullet.height > ufo!.y) {
-          score += ufo!.points;
-          createExplosion(ufo!.x + ufo!.width / 2, ufo!.y + ufo!.height / 2,
+            score += ufo!.points;
+            print('[DEBUG] UFO hit, score: $score');
+            createExplosion(ufo!.x + ufo!.width / 2, ufo!.y + ufo!.height / 2,
               Colors.red);
-          ufo = null;
-          bullets.removeAt(i);
-          _playSound('powerup');
-          break;
+            SoundManager.play('powerup');
+            SoundManager.stopUfo();
+            ufo = null;
+            bullets.removeAt(i);
+            break;
         }
       }
     }
@@ -560,16 +617,17 @@ class GameEngine {
           bullet.y < player.y + player.height &&
           bullet.y + bullet.height > player.y) {
         lives--;
+        print('[DEBUG] Player hit, lives: $lives');
         createExplosion(player.x + player.width / 2, player.y + player.height / 2,
             Colors.green);
+        SoundManager.play('explosion');
         enemyBullets.removeAt(i);
 
         if (lives <= 0) {
+          print('[DEBUG] Game over');
           gameOver();
-          _playSound('explosion');
         } else {
           player.x = CANVAS_WIDTH / 2 - player.width / 2;
-          _playSound('explosion');
         }
         break;
       }
@@ -585,32 +643,6 @@ class GameEngine {
       }
     }
   }
-  void _playSound(String type) async {
-    String? asset;
-    switch (type) {
-      case 'shoot':
-        asset = 'assets/sounds/shoot.wav';
-        break;
-      case 'explosion':
-        asset = 'assets/sounds/explosion.wav';
-        break;
-      case 'invaderKill':
-        asset = 'assets/sounds/invaderKill.mp3';
-        break;
-      case 'ufo':
-        asset = 'assets/sounds/ufo.mp3';
-        break;
-      case 'invaderMove':
-        asset = 'assets/sounds/invaderMove.mp3';
-        break;
-      case 'powerup':
-        asset = 'assets/sounds/powerup.mp3';
-        break;
-      default:
-        return;
-    }
-    await _audioPlayer.play(AssetSource(asset));
-  }
 
   void createExplosion(double x, double y, Color color) {
     for (int i = 0; i < 12; i++) {
@@ -620,13 +652,24 @@ class GameEngine {
 
   void gameOver() {
     gameState = GameState.gameOver;
+    isGameOver = true;
+    print('[DEBUG] Game over, final score: $score');
+    SoundManager.play('explosion');
+    SoundManager.stopUfo();
+    // Save hiScore
+    if (score > hiScore) {
+      hiScore = score;
+      // Save to persistent storage if needed
+    }
   }
 
   void reset() {
     score = 0;
     lives = 3;
     wave = 1;
+    isGameOver = false;
     gameState = GameState.playing;
     initGame();
+    print('[DEBUG] Game reset');
   }
 }
